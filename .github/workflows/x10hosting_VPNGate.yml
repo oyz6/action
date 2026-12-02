@@ -1,0 +1,199 @@
+name: X10hosting 保活（VPNGate 出口）
+
+on:
+  schedule:
+    - cron: '0 4 1 * *'            # 每月 1 号北京时间 12:00
+  workflow_dispatch:
+    inputs:
+      enable_f1:
+        description: '启用 F1 保活'
+        required: false
+        default: true
+        type: boolean
+      enable_f2:
+        description: '启用 F2 保活'
+        required: false
+        default: true
+        type: boolean
+
+permissions:
+  actions: write
+  contents: read
+
+# ================== 账号配置区（只改这里） ==================
+env:
+  PYTHON_VERSION: '3.11'
+
+  # ---------- 账号（隔离：各走不同 VPNGate 节点，禁止同 IP） ----------
+  F1_X10HOSTING:  ${{ secrets.X10HOSTING_0 }}       # 账号格式 EMAIL-----PASSWORD
+  F2_X10HOSTING:  ${{ secrets.X10HOSTING }}
+
+  # ---------- 公共配置 ----------
+  TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+  TG_CHAT_ID:   ${{ secrets.TG_CHAT_ID }}
+  OPENAI_API_KEY:  ${{ secrets.OPENAI_API_KEY }}
+  OPENAI_BASE_URL: ${{ secrets.OPENAI_BASE_URL }}
+  OPENAI_MODEL:    ${{ secrets.OPENAI_MODEL }}
+
+jobs:
+  # ========================= F1（VPNGate 节点序号 0） =========================
+  keepalive-f1:
+    name: F1 保活（VPNGate）
+    if: ${{ github.event_name == 'schedule' || inputs.enable_f1 }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: 检出私有仓库
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/scripts
+          token: ${{ secrets.GH_TOKEN }}
+
+      - name: 配置 Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: 安装系统依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb fonts-noto-cjk fonts-wqy-zenhei p7zip-full
+
+      - name: 安装 Python 库
+        run: |
+          pip install -q seleniumbase requests
+
+      - name: 安装 ChromeDriver
+        run: seleniumbase install chromedriver
+
+      - name: 下载并解压 NopeCHA 扩展
+        run: |
+          mkdir -p scripts/extensions/nopecha/unpacked
+          wget -q -O /tmp/nopecha.zip \
+            https://github.com/NopeCHALLC/nopecha-extension/releases/download/0.6.1/chromium.zip
+          7z x -y /tmp/nopecha.zip -o/tmp/nopecha_extracted
+          if [ -f /tmp/nopecha_extracted/manifest.json ]; then
+            mv /tmp/nopecha_extracted/* scripts/extensions/nopecha/unpacked/
+          else
+            mv /tmp/nopecha_extracted/* scripts/extensions/nopecha/unpacked/
+          fi
+          echo "NOPECHA_PATH=$(pwd)/scripts/extensions/nopecha/unpacked" >> "$GITHUB_ENV"
+
+      - name: 接入 VPNGate 出口（节点序号 0）
+        env:
+          VPNGATE_INDEX: "0"
+        run: |
+          chmod +x scripts/setup_vpngate.sh
+          if ! bash scripts/setup_vpngate.sh; then
+            curl -s -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
+              -d chat_id="${TG_CHAT_ID}" \
+              -d parse_mode="HTML" \
+              -d text="❌ <b>F1 VPNGate 出口保活失败</b>%0A%0A原因: VPNGate 无合格节点或连接失败%0A仓库: ${{ github.repository }}%0A查看: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+              --max-time 10 || true
+            exit 1
+          fi
+
+      - name: 执行保活脚本（直连 VPNGate 出口）
+        env:
+          X10HOSTING:   ${{ env.F1_X10HOSTING }}
+          TG_BOT_TOKEN: ${{ env.TG_BOT_TOKEN }}
+          TG_CHAT_ID:   ${{ env.TG_CHAT_ID }}
+          PROXY_SERVER: ""
+          NOPECHA_PATH: ${{ env.NOPECHA_PATH }}
+          NOPECHA_KEY:  ${{ secrets.NOPECHA_KEY }}
+          OPENAI_API_KEY:  ${{ env.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ env.OPENAI_BASE_URL }}
+          OPENAI_MODEL:    ${{ env.OPENAI_MODEL }}
+        run: |
+          mkdir -p screenshots
+          xvfb-run -a --server-args="-screen 0 1280x720x24" \
+            python -u scripts/x10hosting/x10hosting_VPNGate.py
+
+  # ========================= F2（VPNGate 节点序号 1，与 F1 不同 IP） =========================
+  keepalive-f2:
+    name: F2 保活（VPNGate）
+    if: ${{ github.event_name == 'schedule' || inputs.enable_f2 }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - name: 检出私有仓库
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/scripts
+          token: ${{ secrets.GH_TOKEN }}
+
+      - name: 配置 Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: 安装系统依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y xvfb fonts-noto-cjk fonts-wqy-zenhei p7zip-full
+
+      - name: 安装 Python 库
+        run: |
+          pip install -q seleniumbase requests
+
+      - name: 安装 ChromeDriver
+        run: seleniumbase install chromedriver
+
+      - name: 下载并解压 NopeCHA 扩展
+        run: |
+          mkdir -p scripts/extensions/nopecha/unpacked
+          wget -q -O /tmp/nopecha.zip \
+            https://github.com/NopeCHALLC/nopecha-extension/releases/download/0.6.1/chromium.zip
+          7z x -y /tmp/nopecha.zip -o/tmp/nopecha_extracted
+          if [ -f /tmp/nopecha_extracted/manifest.json ]; then
+            mv /tmp/nopecha_extracted/* scripts/extensions/nopecha/unpacked/
+          else
+            mv /tmp/nopecha_extracted/* scripts/extensions/nopecha/unpacked/
+          fi
+          echo "NOPECHA_PATH=$(pwd)/scripts/extensions/nopecha/unpacked" >> "$GITHUB_ENV"
+
+      - name: 接入 VPNGate 出口（节点序号 1）
+        env:
+          VPNGATE_INDEX: "1"
+        run: |
+          chmod +x scripts/setup_vpngate.sh
+          if ! bash scripts/setup_vpngate.sh; then
+            curl -s -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
+              -d chat_id="${TG_CHAT_ID}" \
+              -d parse_mode="HTML" \
+              -d text="❌ <b>F2 VPNGate 出口保活失败</b>%0A%0A原因: VPNGate 无合格节点或连接失败%0A仓库: ${{ github.repository }}%0A查看: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+              --max-time 10 || true
+            exit 1
+          fi
+
+      - name: 执行保活脚本（直连 VPNGate 出口）
+        env:
+          X10HOSTING:   ${{ env.F2_X10HOSTING }}
+          TG_BOT_TOKEN: ${{ env.TG_BOT_TOKEN }}
+          TG_CHAT_ID:   ${{ env.TG_CHAT_ID }}
+          PROXY_SERVER: ""
+          NOPECHA_PATH: ${{ env.NOPECHA_PATH }}
+          NOPECHA_KEY:  ${{ secrets.NOPECHA_KEY }}
+          OPENAI_API_KEY:  ${{ env.OPENAI_API_KEY }}
+          OPENAI_BASE_URL: ${{ env.OPENAI_BASE_URL }}
+          OPENAI_MODEL:    ${{ env.OPENAI_MODEL }}
+        run: |
+          mkdir -p screenshots
+          xvfb-run -a --server-args="-screen 0 1280x720x24" \
+            python -u scripts/x10hosting/x10hosting_VPNGate.py
+
+  # ========================= 统一清理 =========================
+  cleanup:
+    name: 清理历史运行记录
+    runs-on: ubuntu-22.04
+    needs: [keepalive-f1, keepalive-f2]
+    if: always()
+    steps:
+      - name: 清理历史运行记录（保留最近2次）
+        uses: Mattraks/delete-workflow-runs@v2
+        with:
+          token: ${{ secrets.GH_TOKEN }}
+          repository: ${{ github.repository }}
+          delete_workflow_pattern: ${{ github.workflow }}
+          retain_days: 0
+          keep_minimum_runs: 2
