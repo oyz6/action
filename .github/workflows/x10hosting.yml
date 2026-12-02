@@ -30,7 +30,7 @@ env:
   F1_STAGGER:     "0"                               # 错峰等待秒数
 
   # ---------- F2 账号 ----------
-  F2_NODE_LINK:   ${{ secrets.PROXY_NODE_US }}         # 大金 双ISP - US
+  F2_NODE_LINK:   ${{ secrets.PROXY_NODE_US_ISP }}   # 美国 洛杉矶 ISP
   F2_X10HOSTING:  ${{ secrets.X10HOSTING }}
   F2_STAGGER:     "20"
 
