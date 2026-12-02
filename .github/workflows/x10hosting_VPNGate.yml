@@ -2,7 +2,7 @@ name: X10hosting 保活（VPNGate 出口）
 
 on:
   schedule:
-    - cron: '0 4 1 * *'            # 每月 1 号北京时间 12:00
+    - cron: '0 4 * * 1'            # 每周一北京时间 12:00（45 天窗口内多次采样节点，失败不触发限制）
   workflow_dispatch:
     inputs:
       enable_f1:
@@ -116,7 +116,6 @@ jobs:
           X10HOSTING:   ${{ env.F1_X10HOSTING }}
           TG_BOT_TOKEN: ${{ env.TG_BOT_TOKEN }}
           TG_CHAT_ID:   ${{ env.TG_CHAT_ID }}
-          PROXY_SERVER: ""
           NOPECHA_PATH: ${{ env.NOPECHA_PATH }}
           NOPECHA_KEY:  ${{ secrets.NOPECHA_KEY }}
           OPENAI_API_KEY:  ${{ env.OPENAI_API_KEY }}
@@ -207,7 +206,6 @@ jobs:
           X10HOSTING:   ${{ env.F2_X10HOSTING }}
           TG_BOT_TOKEN: ${{ env.TG_BOT_TOKEN }}
           TG_CHAT_ID:   ${{ env.TG_CHAT_ID }}
-          PROXY_SERVER: ""
           NOPECHA_PATH: ${{ env.NOPECHA_PATH }}
           NOPECHA_KEY:  ${{ secrets.NOPECHA_KEY }}
           OPENAI_API_KEY:  ${{ env.OPENAI_API_KEY }}
