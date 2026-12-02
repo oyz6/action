@@ -47,7 +47,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/scripts
-          token: ${{ secrets.GH_TOKEN }}
+          token: ${{ secrets.REPO_TOKEN }}
 
       - name: 配置 Python 3.11
         uses: actions/setup-python@v5
@@ -120,7 +120,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/scripts
-          token: ${{ secrets.GH_TOKEN }}
+          token: ${{ secrets.REPO_TOKEN }}
 
       - name: 配置 Python 3.11
         uses: actions/setup-python@v5
