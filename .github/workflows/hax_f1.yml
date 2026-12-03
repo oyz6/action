@@ -177,11 +177,12 @@ jobs:
             echo "未检测到 NEXT_RUN_UTC，跳过回写"
             exit 0
           fi
-          echo "回写下次运行时间 (UTC): $NEXT_RUN_UTC"
+          WF_FILE=$(basename "${{ github.workflow_ref }}" | cut -d@ -f1)
+          echo "回写下次运行时间 (UTC): $NEXT_RUN_UTC (workflow: $WF_FILE)"
           curl -sS -X POST "$CF_WORKER_URL/report" \
             -H "Authorization: Bearer $CF_WORKER_TOKEN" \
             -H "Content-Type: application/json" \
-            -d "{\"platform\":\"hax\",\"account\":\"F1\",\"next_run_utc\":\"$NEXT_RUN_UTC\"}" \
+            -d "{\"repo\":\"${{ github.repository }}\",\"workflow\":\"$WF_FILE\",\"next_run_utc\":\"$NEXT_RUN_UTC\"}" \
             --max-time 15 || echo "⚠️ 回写失败（不影响本次续期）"
 
       - name: 清理旧的工作流运行记录
