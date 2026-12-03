@@ -1,4 +1,4 @@
-name: X10hosting 保活
+name: X10hosting 保活（VPNGate 出口）
 
 on:
   schedule:
@@ -31,9 +31,6 @@ env:
   # ---------- 公共配置 ----------
   TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
   TG_CHAT_ID:   ${{ secrets.TG_CHAT_ID }}
-  OPENAI_API_KEY:  ${{ secrets.OPENAI_API_KEY }}
-  OPENAI_BASE_URL: ${{ secrets.OPENAI_BASE_URL }}
-  OPENAI_MODEL:    ${{ secrets.OPENAI_MODEL }}
 
 jobs:
   # ========================= F1（VPNGate 节点序号 0） =========================
@@ -100,9 +97,6 @@ jobs:
           TG_CHAT_ID:   ${{ env.TG_CHAT_ID }}
           NOPECHA_PATH: ${{ env.NOPECHA_PATH }}
           NOPECHA_KEY:  ${{ secrets.NOPECHA_KEY }}
-          OPENAI_API_KEY:  ${{ env.OPENAI_API_KEY }}
-          OPENAI_BASE_URL: ${{ env.OPENAI_BASE_URL }}
-          OPENAI_MODEL:    ${{ env.OPENAI_MODEL }}
         run: |
           mkdir -p screenshots
           xvfb-run -a --server-args="-screen 0 1280x720x24" \
@@ -172,9 +166,6 @@ jobs:
           TG_CHAT_ID:   ${{ env.TG_CHAT_ID }}
           NOPECHA_PATH: ${{ env.NOPECHA_PATH }}
           NOPECHA_KEY:  ${{ secrets.NOPECHA_KEY }}
-          OPENAI_API_KEY:  ${{ env.OPENAI_API_KEY }}
-          OPENAI_BASE_URL: ${{ env.OPENAI_BASE_URL }}
-          OPENAI_MODEL:    ${{ env.OPENAI_MODEL }}
         run: |
           mkdir -p screenshots
           xvfb-run -a --server-args="-screen 0 1280x720x24" \
