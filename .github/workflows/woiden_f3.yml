@@ -1,8 +1,6 @@
 name: Woiden F3 自动续期
 
 on:
-  schedule:
-    - cron: '45 4 8 12 *'   # 脚本根据到期时间自动更新
   workflow_dispatch:
 
 permissions:
@@ -37,12 +35,6 @@ jobs:
           token: ${{ secrets.REPO_TOKEN }}
           path: .
 
-      - name: 检出主仓库（用于更新 cron）
-        uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.REPO_TOKEN }}
-          path: main-repo
-          persist-credentials: true
 
       - name: 检查账号配置
         id: check_acc
@@ -170,61 +162,28 @@ jobs:
 #          if-no-files-found: ignore
 #          retention-days: 7
 
-      - name: 更新 Cron
+      - name: 回写 Cronhub 下次运行时间
         if: always() && steps.check_acc.outputs.has_acc == 'true'
         env:
-          WORKFLOW_FILE: ".github/workflows/woiden_f3.yml"
-          ACCOUNT_TAG: "Woiden-F3"
+          CF_WORKER_URL: ${{ secrets.CF_WORKER_URL }}
+          CF_WORKER_TOKEN: ${{ secrets.CF_WORKER_TOKEN }}
         run: |
           if [ ! -f output.log ]; then
-            echo "未找到 output.log，跳过 cron 更新"
+            echo "未找到 output.log，跳过回写"
             exit 0
           fi
           NEXT_RUN_UTC=$(grep -oP 'NEXT_RUN_UTC=\K.*' output.log | tail -1)
           if [ -z "$NEXT_RUN_UTC" ]; then
-            echo "未检测到 NEXT_RUN_UTC，跳过 cron 更新"
+            echo "未检测到 NEXT_RUN_UTC，跳过回写"
             exit 0
           fi
-          echo "下次运行时间 (UTC): $NEXT_RUN_UTC"
-          CRON=$(date -u -d "$NEXT_RUN_UTC" +"%-M %-H %-d %-m *")
-          echo "新 cron: $CRON"
-
-          cd main-repo
-          if [ ! -f "$WORKFLOW_FILE" ]; then
-            echo "❌ 未找到工作流文件 $WORKFLOW_FILE，跳过 cron 更新"
-            exit 0
-          fi
-
-          git config user.name "github-actions[bot]"
-          git config user.email "github-actions[bot]@users.noreply.github.com"
-
-          COMMIT_MSG="[$ACCOUNT_TAG] 下次执行时间：$(date -u -d "$NEXT_RUN_UTC" '+%Y年%m月%d日 %H:%M UTC')"
-
-          for i in 1 2 3; do
-            echo "--- 第 $i 次尝试更新 cron ---"
-            git fetch origin main
-            git reset --hard origin/main
-
-            sed -i "0,/cron: '.*'/s//cron: '$CRON'/" "$WORKFLOW_FILE"
-            git add "$WORKFLOW_FILE"
-
-            if git diff --cached --quiet; then
-              echo "cron 无变化，跳过提交"
-              exit 0
-            fi
-
-            git commit -m "$COMMIT_MSG"
-            if git push origin main; then
-              echo "✅ cron 更新已推送"
-              exit 0
-            fi
-
-            echo "⚠️ 推送失败，5 秒后重试..."
-            sleep 5
-          done
-
-          echo "❌ cron 更新推送失败（已重试 3 次）"
-          exit 1
+          WF_FILE=$(basename "$(echo "${{ github.workflow_ref }}" | cut -d@ -f1)")
+          echo "回写下次运行时间 (UTC): $NEXT_RUN_UTC (workflow: $WF_FILE)"
+          curl -sS -X POST "$CF_WORKER_URL/report" \
+            -H "Authorization: Bearer $CF_WORKER_TOKEN" \
+            -H "Content-Type: application/json" \
+            -d "{\"repo\":\"${{ github.repository }}\",\"workflow\":\"$WF_FILE\",\"next_run_utc\":\"$NEXT_RUN_UTC\"}" \
+            --max-time 15 || echo "⚠️ 回写失败（不影响本次续期）"
 
       - name: 清理旧的工作流运行记录
         if: always()
