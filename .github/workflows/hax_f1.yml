@@ -177,7 +177,7 @@ jobs:
             echo "未检测到 NEXT_RUN_UTC，跳过回写"
             exit 0
           fi
-          WF_FILE=$(basename "${{ github.workflow_ref }}" | cut -d@ -f1)
+          WF_FILE=$(basename "$(echo "${{ github.workflow_ref }}" | cut -d@ -f1)")
           echo "回写下次运行时间 (UTC): $NEXT_RUN_UTC (workflow: $WF_FILE)"
           curl -sS -X POST "$CF_WORKER_URL/report" \
             -H "Authorization: Bearer $CF_WORKER_TOKEN" \
