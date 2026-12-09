@@ -1,9 +1,9 @@
 name: 恩山论坛每日签到
 
 on:
-  schedule:
+#   schedule:
     # 每天北京时间 12:05 运行，对应 UTC 04:05
-    - cron: '05 4 * * *'
+#     - cron: '05 4 * * *'
   workflow_dispatch:
     inputs:
       enable_f1:
