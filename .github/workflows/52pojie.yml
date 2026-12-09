@@ -1,8 +1,8 @@
 name: 吾爱破解签到
 
 on:
-  schedule:
-    - cron: '05 4 * * *'          # 每天北京时间 12:05
+#   schedule:
+#     - cron: '05 4 * * *'          # 每天北京时间 12:05
   workflow_dispatch:
     inputs:
       enable_f1:
