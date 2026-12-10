@@ -165,8 +165,7 @@ jobs:
       - name: 回写 Cronhub 下次运行时间
         if: always() && steps.check_acc.outputs.has_acc == 'true'
         env:
-          CF_WORKER_URL: ${{ secrets.CF_WORKER_URL }}
-          CF_WORKER_TOKEN: ${{ secrets.CF_WORKER_TOKEN }}
+          CRONJOB_REPORT: ${{ secrets.CRONJOB_REPORT }}
         run: |
           if [ ! -f output.log ]; then
             echo "未找到 output.log，跳过回写"
@@ -179,8 +178,7 @@ jobs:
           fi
           WF_FILE=$(basename "$(echo "${{ github.workflow_ref }}" | cut -d@ -f1)")
           echo "回写下次运行时间 (UTC): $NEXT_RUN_UTC (workflow: $WF_FILE)"
-          curl -sS -X POST "$CF_WORKER_URL/report" \
-            -H "Authorization: Bearer $CF_WORKER_TOKEN" \
+          curl -sS -X POST "$CRONJOB_REPORT" \
             -H "Content-Type: application/json" \
             -d "{\"repo\":\"${{ github.repository }}\",\"workflow\":\"$WF_FILE\",\"next_run_utc\":\"$NEXT_RUN_UTC\"}" \
             --max-time 15 || echo "⚠️ 回写失败（不影响本次续期）"
