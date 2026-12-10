@@ -177,6 +177,8 @@ jobs:
   cleanup:
     name: 清理历史运行记录
     runs-on: ubuntu-22.04
+    permissions:
+      actions: write
     needs: [keepalive-f1, keepalive-f2]
     if: always()
     steps:
