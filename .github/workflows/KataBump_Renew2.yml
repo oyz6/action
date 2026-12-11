@@ -2,8 +2,6 @@ name: KataBump 续订 2
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '11 4 14 12 *'   # 脚本会根据续订开放时间自动更新此行
 
 permissions:
   contents: write
@@ -22,13 +20,6 @@ jobs:
           repository: ${{ github.repository_owner }}/scripts
           token: ${{ secrets.REPO_TOKEN }}
           path: .
-
-      - name: 检出主仓库（用于更新 cron）
-        uses: actions/checkout@v4
-        with:
-          token: ${{ secrets.REPO_TOKEN }}
-          path: main-repo
-          persist-credentials: true
 
       - name: 设置 Python
         uses: actions/setup-python@v5
@@ -93,38 +84,26 @@ jobs:
 #          retention-days: 7
 #          if-no-files-found: ignore
 
-      - name: 更新 Cron
+      - name: 回写 Cronhub 下次运行时间
         if: always()
         env:
-          GITHUB_TOKEN: ${{ secrets.REPO_TOKEN }}
-          WORKFLOW_NAME: ${{ github.workflow }}
+          CRONJOB_REPORT: ${{ secrets.CRONJOB_REPORT }}
         run: |
-          NEXT_RUN_UTC=$(grep -oP 'NEXT_RUN_UTC=\K.*' output.log | tail -1)
-          if [ -n "$NEXT_RUN_UTC" ]; then
-            echo "下次运行时间 (UTC): $NEXT_RUN_UTC"
-            CRON=$(date -u -d "$NEXT_RUN_UTC" +"%-M %-H %-d %-m *")
-            echo "新 cron: $CRON"
-            cd main-repo
-
-            WORKFLOW_FILE=$(grep -lE "^name:\s*['\"]?$WORKFLOW_NAME['\"]?\s*$" .github/workflows/*.yml .github/workflows/*.yaml 2>/dev/null | head -1)
-            if [ -z "$WORKFLOW_FILE" ]; then
-              echo "❌ 未找到匹配的工作流文件，跳过 cron 更新"
-              exit 1
-            fi
-
-            echo "找到工作流文件: $WORKFLOW_FILE"
-            sed -i "0,/cron: '.*'/s//cron: '$CRON'/" "$WORKFLOW_FILE"
-
-            git config user.name "github-actions[bot]"
-            git config user.email "github-actions[bot]@users.noreply.github.com"
-            git add "$WORKFLOW_FILE"
-            COMMIT_MSG="下次执行时间：$(date -u -d "$NEXT_RUN_UTC" '+%Y年%m月%d日 %H:%M')"
-            git commit -m "$COMMIT_MSG" || echo "没有变更"
-            git pull --rebase origin main
-            git push
-          else
-            echo "未检测到 NEXT_RUN_UTC，跳过 cron 更新"
+          if [ ! -f output.log ]; then
+            echo "未找到 output.log，跳过回写"
+            exit 0
           fi
+          NEXT_RUN_UTC=$(grep -oP 'NEXT_RUN_UTC=\K.*' output.log | tail -1)
+          if [ -z "$NEXT_RUN_UTC" ]; then
+            echo "未检测到 NEXT_RUN_UTC，跳过回写"
+            exit 0
+          fi
+          WF_FILE=$(basename "$(echo "${{ github.workflow_ref }}" | cut -d@ -f1)")
+          echo "回写下次运行时间 (UTC): $NEXT_RUN_UTC (workflow: $WF_FILE)"
+          curl -sS -X POST "$CRONJOB_REPORT" \
+            -H "Content-Type: application/json" \
+            -d "{\"repo\":\"${{ github.repository }}\",\"workflow\":\"$WF_FILE\",\"next_run_utc\":\"$NEXT_RUN_UTC\"}" \
+            --max-time 15 || echo "⚠️ 回写失败（不影响本次续订）"
 
       - name: 清理旧的工作流运行记录
         if: always()
