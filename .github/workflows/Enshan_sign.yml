@@ -43,13 +43,6 @@ jobs:
         with:
           python-version: ${{ env.PYTHON_VERSION }}
 
-      - name: 安装依赖
-        timeout-minutes: 10
-        run: |
-          M=$(echo Y2Ftb3Vmb3g= | base64 -d)
-          pip install -q $M pynacl > /dev/null 2>&1
-          python -m $M fetch > /dev/null 2>&1
-
       - name: 安装 Xvfb（虚拟显示）
         run: |
           command -v Xvfb >/dev/null || (sudo apt-get update && sudo apt-get install -y xvfb)
@@ -59,6 +52,13 @@ jobs:
           Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp &
           sleep 2
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
+
+      - name: 安装依赖
+        timeout-minutes: 10
+        run: |
+          M=$(echo Y2Ftb3Vmb3g= | base64 -d)
+          pip install -q $M pynacl > /dev/null 2>&1
+          python -m $M fetch > /dev/null 2>&1
 
       - name: 设置代理
         timeout-minutes: 5
