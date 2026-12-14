@@ -33,7 +33,7 @@ env:
 jobs:
   # ========================= F1（VPNGate 节点序号 0） =========================
   keepalive-f1:
-    name: F1 保活（VPNGate）
+    name: F1 保活
     if: ${{ github.event_name == 'schedule' || inputs.enable_f1 }}
     runs-on: ubuntu-22.04
     timeout-minutes: 45
@@ -74,7 +74,7 @@ jobs:
           fi
           echo "NOPECHA_PATH=$(pwd)/scripts/extensions/nopecha/unpacked" >> "$GITHUB_ENV"
 
-      - name: 接入 VPNGate 出口（节点序号 0）
+      - name: 接入 VPN 出口（节点序号 0）
         env:
           VPNGATE_INDEX: "0"
           VPNGATE_SUB_URL: ${{ secrets.VPNGATE_SUB_URL }}
@@ -118,7 +118,7 @@ jobs:
 
   # ========================= F2（VPNGate 节点序号 1，与 F1 不同 IP） =========================
   keepalive-f2:
-    name: F2 保活（VPNGate）
+    name: F2 保活
     if: ${{ github.event_name == 'schedule' || inputs.enable_f2 }}
     runs-on: ubuntu-22.04
     timeout-minutes: 45
@@ -159,7 +159,7 @@ jobs:
           fi
           echo "NOPECHA_PATH=$(pwd)/scripts/extensions/nopecha/unpacked" >> "$GITHUB_ENV"
 
-      - name: 接入 VPNGate 出口（节点序号 1）
+      - name: 接入 VPN 出口（节点序号 1）
         env:
           VPNGATE_INDEX: "1"
           VPNGATE_SUB_URL: ${{ secrets.VPNGATE_SUB_URL }}
