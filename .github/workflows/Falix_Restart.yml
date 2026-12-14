@@ -34,32 +34,31 @@ jobs:
           sudo apt-get install -y ffmpeg openvpn
           pip install -q seleniumbase requests pyvirtualdisplay pyyaml
 
-      - name: 设置代理
-        env:
-          VPNGATE_SUB_URL: ${{ secrets.VPNGATE_SUB_URL }}
-          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
-          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
-        run: |
-          if ! python3 scripts/setup_vpngate.py; then
-            if [ -n "$TG_BOT_TOKEN" ] && [ -n "$TG_CHAT_ID" ]; then
-              curl -s -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
-                -d chat_id="${TG_CHAT_ID}" \
-                -d parse_mode="HTML" \
-                -d text="❌ <b>FalixNodes 重启</b>%0A%0A原因: 代理不可用%0A仓库: ${{ github.repository }}%0A查看: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
-                --max-time 10 || true
-            fi
-            exit 1
-          fi
-
       - name: 执行重启脚本
         env:
+          VPNGATE_SUB_URL: ${{ secrets.VPNGATE_SUB_URL }}
           FALIX: ${{ secrets.FALIX }}
           FALIX_API_KEYS: ${{ secrets.FALIX_API_KEYS }}
           FALIX_ACCOUNTS: ${{ inputs.accounts }}
-          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN_8 }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: |
-          python -u scripts/Falix/main.py
+          # 最多两轮：第一轮失败（节点链路半通等）换一批节点再跑
+          for round in 1 2; do
+            echo "===== 第 $round 轮 ====="
+            if python3 scripts/setup_vpngate.py && python -u scripts/Falix/main.py; then
+              exit 0
+            fi
+            echo "[WARN] 第 $round 轮失败"
+          done
+          if [ -n "$TG_BOT_TOKEN" ] && [ -n "$TG_CHAT_ID" ]; then
+            curl -s -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
+              -d chat_id="${TG_CHAT_ID}" \
+              -d parse_mode="HTML" \
+              -d text="❌ <b>FalixNodes 重启</b>%0A%0A原因: 两轮均失败%0A仓库: ${{ github.repository }}%0A查看: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+              --max-time 10 || true
+          fi
+          exit 1
 
 #      - name: 上传截图
 #        if: always()
