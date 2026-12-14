@@ -1,10 +1,6 @@
-name: X10hosting 保活
+name: X10hosting 保活（VPNGate 出口）
 
 on:
- # schedule:
-   # - cron: '0 4 1 * *'         # 每月 1 号北京时间 12:00
-   # - cron: '0 4 */10 * *'       # 每月 1/11/21/31 号北京时间 12:00 （45 天窗口内多次采样节点，失败不触发限制）
-   # - cron: '0 4 * * 1'         # 每周一北京时间 12:00（45 天窗口内多次采样节点，失败不触发限制）
   workflow_dispatch:
     inputs:
       enable_f1:
@@ -56,11 +52,11 @@ jobs:
       - name: 安装系统依赖
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y xvfb fonts-noto-cjk fonts-wqy-zenhei p7zip-full
+          sudo apt-get install -y xvfb fonts-noto-cjk fonts-wqy-zenhei p7zip-full openvpn
 
       - name: 安装 Python 库
         run: |
-          pip install -q seleniumbase requests
+          pip install -q seleniumbase requests pyyaml
 
       - name: 安装 ChromeDriver
         run: seleniumbase install chromedriver
@@ -81,9 +77,25 @@ jobs:
       - name: 接入 VPNGate 出口（节点序号 0）
         env:
           VPNGATE_INDEX: "0"
+          VPNGATE_SUB_URL: ${{ secrets.VPNGATE_SUB_URL }}
         run: |
-          chmod +x scripts/setup_vpngate.sh
-          if ! bash scripts/setup_vpngate.sh; then
+          # 共用脚本不改：用它自带的 tried.txt 跳过机制做账号分片（F1 偶数位 / F2 奇数位）
+          python3 - << 'SEED_EOF'
+          import os, urllib.request, yaml
+          from pathlib import Path
+          url = os.environ["VPNGATE_SUB_URL"]
+          req = urllib.request.Request(url, headers={"User-Agent": "mihomo"})
+          data = yaml.safe_load(urllib.request.urlopen(req, timeout=30).read().decode())
+          nodes = [n for n in (data or {}).get("proxies", [])
+                   if n.get("type") == "openvpn" and n.get("proto") == "tcp"]
+          nodes.sort(key=lambda n: 0 if n["name"].split("-")[0] in ("JP", "KR") else 1)
+          index = int(os.environ.get("VPNGATE_INDEX", "0"))
+          skip = [n["name"] for i, n in enumerate(nodes) if i % 2 != index]
+          work = Path("/tmp/falix-vpn"); work.mkdir(parents=True, exist_ok=True)
+          (work / "tried.txt").write_text("\n".join(skip))
+          print(f"分片完成：共 {len(nodes)} 个节点，本账号跳过 {len(skip)} 个")
+          SEED_EOF
+          if ! python3 scripts/setup_vpngate.py; then
             curl -s -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
               -d chat_id="${TG_CHAT_ID}" \
               -d parse_mode="HTML" \
@@ -125,11 +137,11 @@ jobs:
       - name: 安装系统依赖
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y xvfb fonts-noto-cjk fonts-wqy-zenhei p7zip-full
+          sudo apt-get install -y xvfb fonts-noto-cjk fonts-wqy-zenhei p7zip-full openvpn
 
       - name: 安装 Python 库
         run: |
-          pip install -q seleniumbase requests
+          pip install -q seleniumbase requests pyyaml
 
       - name: 安装 ChromeDriver
         run: seleniumbase install chromedriver
@@ -150,9 +162,25 @@ jobs:
       - name: 接入 VPNGate 出口（节点序号 1）
         env:
           VPNGATE_INDEX: "1"
+          VPNGATE_SUB_URL: ${{ secrets.VPNGATE_SUB_URL }}
         run: |
-          chmod +x scripts/setup_vpngate.sh
-          if ! bash scripts/setup_vpngate.sh; then
+          # 共用脚本不改：用它自带的 tried.txt 跳过机制做账号分片（F1 偶数位 / F2 奇数位）
+          python3 - << 'SEED_EOF'
+          import os, urllib.request, yaml
+          from pathlib import Path
+          url = os.environ["VPNGATE_SUB_URL"]
+          req = urllib.request.Request(url, headers={"User-Agent": "mihomo"})
+          data = yaml.safe_load(urllib.request.urlopen(req, timeout=30).read().decode())
+          nodes = [n for n in (data or {}).get("proxies", [])
+                   if n.get("type") == "openvpn" and n.get("proto") == "tcp"]
+          nodes.sort(key=lambda n: 0 if n["name"].split("-")[0] in ("JP", "KR") else 1)
+          index = int(os.environ.get("VPNGATE_INDEX", "0"))
+          skip = [n["name"] for i, n in enumerate(nodes) if i % 2 != index]
+          work = Path("/tmp/falix-vpn"); work.mkdir(parents=True, exist_ok=True)
+          (work / "tried.txt").write_text("\n".join(skip))
+          print(f"分片完成：共 {len(nodes)} 个节点，本账号跳过 {len(skip)} 个")
+          SEED_EOF
+          if ! python3 scripts/setup_vpngate.py; then
             curl -s -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
               -d chat_id="${TG_CHAT_ID}" \
               -d parse_mode="HTML" \
