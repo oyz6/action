@@ -43,9 +43,12 @@ jobs:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: |
-          # 最多两轮：第一轮失败（节点链路半通等）换一批节点再跑
-          for round in 1 2; do
+          for round in 1 2 3; do
             echo "===== 第 $round 轮 ====="
+            if [ "$round" -gt 1 ]; then
+              sudo pkill -x openvpn || true
+              sleep 3
+            fi
             if python3 scripts/setup_vpngate.py && python -u scripts/Falix/main.py; then
               exit 0
             fi
@@ -55,7 +58,7 @@ jobs:
             curl -s -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
               -d chat_id="${TG_CHAT_ID}" \
               -d parse_mode="HTML" \
-              -d text="❌ <b>FalixNodes 重启</b>%0A%0A原因: 两轮均失败%0A仓库: ${{ github.repository }}%0A查看: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+              -d text="❌ <b>FalixNodes 重启</b>%0A%0A原因: 三轮均失败%0A仓库: ${{ github.repository }}%0A查看: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
               --max-time 10 || true
           fi
           exit 1
