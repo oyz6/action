@@ -40,7 +40,7 @@ jobs:
           FALIX: ${{ secrets.FALIX }}
           FALIX_API_KEYS: ${{ secrets.FALIX_API_KEYS }}
           FALIX_ACCOUNTS: ${{ inputs.accounts }}
-          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN_8 }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: |
           for round in 1 2 3; do
