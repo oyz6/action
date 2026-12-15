@@ -2,7 +2,7 @@ name: 恩山论坛每日签到
 
 on:
 #   schedule:
-    # 每天北京时间 12:05 运行，对应 UTC 04:05
+#     每天北京时间 12:05 运行，对应 UTC 04:05
 #     - cron: '05 4 * * *'
   workflow_dispatch:
     inputs:
@@ -96,126 +96,39 @@ jobs:
     if: ${{ github.event_name == 'schedule' || inputs.enable_f2 }}
 
     steps:
+      - name: 检出代码仓库
+        uses: actions/checkout@v4
+
+      - name: 设置 Python 环境
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
+      - name: 安装 Xvfb（虚拟显示）
+        run: |
+          command -v Xvfb >/dev/null || (sudo apt-get update && sudo apt-get install -y xvfb)
+
+      - name: 启动 Xvfb
+        run: |
+          Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp &
+          sleep 2
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+
+      - name: 安装依赖
+        timeout-minutes: 10
+        run: |
+          M=$(echo Y2Ftb3Vmb3g= | base64 -d)
+          pip install -q $M > /dev/null 2>&1
+          python -m $M fetch > /dev/null 2>&1
+
       - name: 访问恩山推广链接
         id: promo
         continue-on-error: true
         timeout-minutes: 10
         env:
           PROXY_POOL_URL: ${{ secrets.PROXY_POOL_URL }}
-          DEBUG: ${{ inputs.debug && '1' || '0' }}
-        run: |
-          URL="https://www.right.com.cn/forum/?fromuid=919756"
-          COOKIE_PATTERN="rHEX_2132_promotion"
-          SUCCESS=0
-          START=$(date +%s)
-          MAX_TOTAL=480
-          VIA_DIRECT=0
-
-          log() { echo "$(date '+%Y-%m-%d %H:%M:%S') [INFO] $*"; }
-
-          PROXIES=()
-          if [ -n "$PROXY_POOL_URL" ]; then
-            curl -sL --max-time 20 "$PROXY_POOL_URL" -o /tmp/alive.txt || true
-            mapfile -t PROXIES < <(tr -d '\r' < /tmp/alive.txt | tr ' ' '\n' | grep -E '^(http|socks5)://' | grep -v '^$')
-          fi
-          TOTAL_PROXIES=${#PROXIES[@]}
-
-          if [ "$TOTAL_PROXIES" -gt 0 ]; then
-            log "🌐 代理池加载完成，共 $TOTAL_PROXIES 个代理"
-          else
-            log "⚠️ 未获取到可用代理池，将使用直连模式"
-          fi
-
-          TRIED=0
-          for ((i=0; i<TOTAL_PROXIES && i<30; i++)); do
-            NOW=$(date +%s)
-            if [ $((NOW - START)) -gt $MAX_TOTAL ]; then
-              log "⏱️ 已耗时 $((NOW - START))s，超过 ${MAX_TOTAL}s，停止重试"
-              break
-            fi
-
-            TRIED=$((i + 1))
-            PROXY="${PROXIES[$i]}"
-            MASKED_PROXY=$(echo "$PROXY" | sed -E 's/([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)/\1.*.*.\4/g')
-
-            rm -f /tmp/promo_body.html /tmp/promo_headers.txt /tmp/curl_err.txt
-            HTTP_CODE=$(curl -sS -o /tmp/promo_body.html -D /tmp/promo_headers.txt \
-              -w "%{http_code}" --connect-timeout 10 --max-time 20 \
-              -x "$PROXY" \
-              -H "User-Agent: Mozilla/5.0 (Linux; Android 13; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36" \
-              -H "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8" \
-              -H "Accept-Language: zh-CN,zh;q=0.9" \
-              -H "Cache-Control: no-cache" \
-              -H "Pragma: no-cache" \
-              -H "Upgrade-Insecure-Requests: 1" \
-              --compressed "$URL" 2>/tmp/curl_err.txt) || HTTP_CODE="000"
-
-            if [ "$HTTP_CODE" = "200" ] && grep -qi "$COOKIE_PATTERN" /tmp/promo_headers.txt; then
-              log "✅ 第 ${TRIED} 次成功（代理: ${MASKED_PROXY}）拿到 ${COOKIE_PATTERN}"
-              SUCCESS=1
-              break
-            fi
-
-            CURL_ERR=$(tr -d '\r\n' < /tmp/curl_err.txt 2>/dev/null | head -c 80 || true)
-            case "$HTTP_CODE" in
-              520|521|522|523|524|525)
-                log "⚠️ 第 ${TRIED} 次失败（代理: ${MASKED_PROXY} | HTTP ${HTTP_CODE} 源站异常），等 10s"
-                [ "$DEBUG" = "1" ] && [ -f /tmp/promo_headers.txt ] && cat /tmp/promo_headers.txt
-                sleep 10
-                ;;
-              403|429|200)
-                log "⚠️ 第 ${TRIED} 次失败（代理: ${MASKED_PROXY} | HTTP ${HTTP_CODE} WAF/未拿到 Cookie），等 3s"
-                [ "$DEBUG" = "1" ] && [ -f /tmp/promo_headers.txt ] && cat /tmp/promo_headers.txt
-                sleep 3
-                ;;
-              *)
-                ERR_MSG="${CURL_ERR:-连接超时}"
-                log "⚠️ 第 ${TRIED} 次失败（代理: ${MASKED_PROXY} | HTTP ${HTTP_CODE} ${ERR_MSG}），等 2s"
-                sleep 2
-                ;;
-            esac
-          done
-
-          # 若代理池全部失败或未配置，启用直连回退
-          if [ "$SUCCESS" = "0" ]; then
-            log "🔄 代理池未命中，启用直连回退访问..."
-            rm -f /tmp/promo_body.html /tmp/promo_headers.txt /tmp/curl_err.txt
-            HTTP_CODE=$(curl -sS -o /tmp/promo_body.html -D /tmp/promo_headers.txt \
-              -w "%{http_code}" --connect-timeout 10 --max-time 20 \
-              -H "User-Agent: Mozilla/5.0 (Linux; Android 13; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36" \
-              -H "Accept: text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,image/apng,*/*;q=0.8" \
-              -H "Accept-Language: zh-CN,zh;q=0.9" \
-              -H "Cache-Control: no-cache" \
-              -H "Pragma: no-cache" \
-              -H "Upgrade-Insecure-Requests: 1" \
-              --compressed "$URL" 2>/tmp/curl_err.txt) || HTTP_CODE="000"
-
-            if [ "$HTTP_CODE" = "200" ] && grep -qi "$COOKIE_PATTERN" /tmp/promo_headers.txt; then
-              log "✅ 直连回退成功：拿到 ${COOKIE_PATTERN}"
-              SUCCESS=1
-              VIA_DIRECT=1
-            else
-              CURL_ERR=$(tr -d '\r\n' < /tmp/curl_err.txt 2>/dev/null | head -c 80 || true)
-              log "❌ 直连回退失败（HTTP ${HTTP_CODE} ${CURL_ERR:-未拿到 Cookie}）"
-            fi
-          fi
-
-          ELAPSED=$(($(date +%s) - START))
-          echo ""
-          if [ "$SUCCESS" = "1" ]; then
-            echo "PROMO_OK=1" >> "$GITHUB_ENV"
-            if [ "$VIA_DIRECT" = "1" ]; then
-              echo "PROMO_DETAIL=成功（直连回退）" >> "$GITHUB_ENV"
-              echo "📊 恩山访问推广: ✅ 成功（直连回退，耗时 ${ELAPSED}s）"
-            else
-              echo "PROMO_DETAIL=成功" >> "$GITHUB_ENV"
-              echo "📊 恩山访问推广: ✅ 成功（第 ${TRIED} 次命中，耗时 ${ELAPSED}s）"
-            fi
-          else
-            echo "PROMO_OK=0" >> "$GITHUB_ENV"
-            echo "PROMO_DETAIL=失败或超时" >> "$GITHUB_ENV"
-            echo "📊 恩山访问推广: ❌ 失败（共尝试 ${TRIED} 次代理及直连，耗时 ${ELAPSED}s）"
-          fi
+          DISPLAY: ':99'
+        run: python -u enshan/promo.py
 
       - name: 推送推广 TG 通知
         if: always()
