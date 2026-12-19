@@ -42,6 +42,7 @@ jobs:
           FALIX_ACCOUNTS: ${{ inputs.accounts }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN_8 }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+          FALIX_TG_SUCCESS_ONLY: '1'
         run: |
           for round in 1 2 3; do
             echo "===== 第 $round 轮 ====="
