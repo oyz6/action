@@ -126,7 +126,7 @@ jobs:
           echo "等待 30 秒后重试..."
           sleep 30
 
-      - name: 换 VPNGate 家宽节点（第 2 次前）
+      - name: 换家宽节点（第 2 次前）
         if: steps.check_acc.outputs.has_acc == 'true' && steps.attempt1.outcome == 'failure'
         continue-on-error: true
         env:
