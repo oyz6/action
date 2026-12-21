@@ -80,14 +80,14 @@ jobs:
           ACCOUNT: ${{ matrix.account }}
         run: python3 scripts/Lunes/Lunes-Keep.py
 
-      - name: 上传截图
-        if: always() && steps.check.outputs.enabled == 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: screenshots-${{ matrix.account }}-${{ github.run_number }}
-          path: output/screenshots/
-          if-no-files-found: ignore
-          retention-days: 7
+#      - name: 上传截图
+#        if: always() && steps.check.outputs.enabled == 'true'
+#        uses: actions/upload-artifact@v4
+#        with:
+#          name: screenshots-${{ matrix.account }}-${{ github.run_number }}
+#          path: output/screenshots/
+#          if-no-files-found: ignore
+#          retention-days: 7
 
   cleanup:
     name: 清理历史运行记录
