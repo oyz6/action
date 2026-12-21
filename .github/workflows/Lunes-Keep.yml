@@ -55,8 +55,13 @@ jobs:
             echo "账号 ${{ matrix.account }} 未启用，跳过"
           fi
 
-      - uses: actions/checkout@v4
+      - name: 拉取私有仓库
         if: steps.check.outputs.enabled == 'true'
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/scripts
+          token: ${{ secrets.REPO_TOKEN }}
+          path: .
 
       - uses: actions/setup-python@v5
         if: steps.check.outputs.enabled == 'true'
