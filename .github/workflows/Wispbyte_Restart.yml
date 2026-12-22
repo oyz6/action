@@ -16,11 +16,13 @@ permissions:
 
 jobs:
   restart:
-    name: 执行重启脚本
+    name: 执行重启脚本（账号 ${{ matrix.account }}）
     runs-on: ubuntu-latest
     timeout-minutes: 60
     strategy:
       fail-fast: false
+      matrix:
+        account: [1, 2, 3, 4, 5]
 
     steps:
       - name: 检出私有仓库
@@ -73,6 +75,7 @@ jobs:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           INPUT_ACCOUNTS: ${{ inputs.accounts }}
+          ACCOUNT_INDEX: ${{ matrix.account }}
         run: |
           export DISPLAY=:99
           Xvfb :99 -screen 0 1920x1080x24 > /dev/null 2>&1 &
@@ -83,7 +86,7 @@ jobs:
 #       if: always()
 #       uses: actions/upload-artifact@v4
 #       with:
-#         name: wispbyte-screenshots-${{ github.run_number }}
+#         name: wispbyte-screenshots-${{ github.run_number }}-acc${{ matrix.account }}
 #         path: output/screenshots/*.png
 #         retention-days: 7
 #         if-no-files-found: ignore
