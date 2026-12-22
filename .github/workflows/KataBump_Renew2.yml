@@ -37,11 +37,17 @@ jobs:
             libpango-1.0-0 libcairo2
 
       - name: 安装 Python 依赖
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           pip install --upgrade pip
           pip install -q camoufox
-          for i in 1 2 3; do python -m camoufox fetch && break || sleep 20; done
-          python -m camoufox path
+          ok=0
+          for i in 1 2 3; do
+            if python -m camoufox fetch; then ok=1; break; fi
+            sleep 20
+          done
+          [ "$ok" = 1 ] || { echo "❌ camoufox fetch 失败"; exit 1; }
 
       - name: 设置代理
         env:
@@ -68,6 +74,7 @@ jobs:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           PROXY_SERVER: ${{ env.PROXY_SERVER }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           export DISPLAY=:99
           Xvfb :99 -screen 0 1920x1080x24 > /dev/null 2>&1 &
