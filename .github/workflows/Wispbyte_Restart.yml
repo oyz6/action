@@ -25,18 +25,32 @@ jobs:
         account: [1, 2, 3, 4, 5]
 
     steps:
+      - name: 检查账号是否存在
+        id: check
+        env:
+          CHECK_SECRET: ${{ secrets[format('WISPBYTE_{0}', matrix.account)] }}
+        run: |
+          if [ -n "$CHECK_SECRET" ]; then
+            echo "has=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has=false" >> "$GITHUB_OUTPUT"
+            echo "账号 ${{ matrix.account }} 未配置，跳过后续步骤"
+          fi
       - name: 检出私有仓库
+        if: steps.check.outputs.has == 'true'
         uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/scripts
           token: ${{ secrets.REPO_TOKEN }}
 
       - name: 配置 Python 环境
+        if: steps.check.outputs.has == 'true'
         uses: actions/setup-python@v5
         with:
           python-version: '3.11'
 
       - name: 安装系统依赖
+        if: steps.check.outputs.has == 'true'
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -47,6 +61,7 @@ jobs:
             libpango-1.0-0 libcairo2
 
       - name: 安装 Python 依赖
+        if: steps.check.outputs.has == 'true'
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
@@ -60,12 +75,14 @@ jobs:
           [ "$ok" = 1 ] || { echo "❌ camoufox fetch 失败"; exit 1; }
 
       - name: 启用 WARP 网络
+        if: steps.check.outputs.has == 'true'
         uses: fscarmen/warp-on-actions@v1.3
         with:
           stack: dual
           mode: client
 
       - name: 执行重启脚本
+        if: steps.check.outputs.has == 'true'
         env:
           WISPBYTE_1: ${{ secrets.WISPBYTE_1 }}
           WISPBYTE_2: ${{ secrets.WISPBYTE_2 }}
@@ -92,7 +109,7 @@ jobs:
 #         if-no-files-found: ignore
 
       - name: 清理历史运行记录
-        if: always()
+        if: always() && steps.check.outputs.has == 'true'
         uses: Mattraks/delete-workflow-runs@v2
         with:
           token: ${{ github.token }}
