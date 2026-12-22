@@ -20,7 +20,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: ${{ github.repository_owner }}/scripts
-          token: ${{ secrets.REPO_TOKEN }}
+          token: ${{ secrets.GH_TOKEN }}
           path: .
 
       - name: 配置 Python
@@ -31,27 +31,62 @@ jobs:
       - name: 安装依赖
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg openvpn
-          pip install -q seleniumbase requests pyvirtualdisplay pyyaml
+          sudo apt-get install -y ffmpeg openvpn xvfb
+          pip install -q camoufox requests pyyaml
+          python -m camoufox fetch
+          Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp &
+          sleep 2
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
 
-      - name: 执行重启脚本
+      - name: 连接家宽出口并执行重启脚本
         env:
           VPNGATE_SUB_URL: ${{ secrets.VPNGATE_SUB_URL }}
           FALIX: ${{ secrets.FALIX }}
           FALIX_API_KEYS: ${{ secrets.FALIX_API_KEYS }}
           FALIX_ACCOUNTS: ${{ inputs.accounts }}
-          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN_8 }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           FALIX_TG_SUCCESS_ONLY: '1'
         run: |
-          for round in 1 2 3 4 5; do
+          # VPNGate 家宽订阅，最多十轮换节点。
+          # 公用 setup 脚本不跳过已试节点，每轮由 workflow 把试过的
+          # 节点从订阅里剔掉再喂给它，保证真换节点（2026-12-22 实测
+          # 五轮连同一被拦节点）。换轮前断开 VPN 防订阅拉取超时。
+          set -o pipefail
+          : > /tmp/tried_nodes.txt
+          for round in $(seq 1 10); do
             echo "===== 第 $round 轮 ====="
             if [ "$round" -gt 1 ]; then
               sudo pkill -x openvpn || true
               sleep 3
             fi
-            if python3 scripts/setup_vpngate.py && python -u scripts/Falix/main.py; then
-              exit 0
+            SUB_URL="$VPNGATE_SUB_URL"
+            if [ -s /tmp/tried_nodes.txt ]; then
+              if python3 - <<'PYEOF'
+          import os, urllib.request, yaml
+          req = urllib.request.Request(os.environ["VPNGATE_SUB_URL"],
+                                       headers={"User-Agent": "mihomo"})
+          data = yaml.safe_load(urllib.request.urlopen(req, timeout=30).read())
+          tried = set(open("/tmp/tried_nodes.txt").read().split())
+          data["proxies"] = [p for p in data.get("proxies", [])
+                             if p.get("name") not in tried]
+          print(f"剔除已试节点后剩 {len(data['proxies'])} 个")
+          yaml.safe_dump(data, open("/tmp/sub_filtered.yaml", "w"),
+                         allow_unicode=True)
+          PYEOF
+              then
+                (cd /tmp && nohup python3 -m http.server 8765 >/dev/null 2>&1 &)
+                sleep 1
+                SUB_URL="http://127.0.0.1:8765/sub_filtered.yaml"
+              fi
+            fi
+            if VPNGATE_SUB_URL="$SUB_URL" python3 scripts/setup_vpngate.py 2>&1 | tee /tmp/setup_out.txt; then
+              grep -oE '尝试节点 [0-9]+/[0-9]+: [^ ]+' /tmp/setup_out.txt | awk '{print $NF}' >> /tmp/tried_nodes.txt || true
+              if python -u scripts/Falix/main.py; then
+                exit 0
+              fi
+            else
+              grep -oE '尝试节点 [0-9]+/[0-9]+: [^ ]+' /tmp/setup_out.txt | awk '{print $NF}' >> /tmp/tried_nodes.txt || true
             fi
             echo "[WARN] 第 $round 轮失败"
           done
@@ -59,7 +94,7 @@ jobs:
             curl -s -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
               -d chat_id="${TG_CHAT_ID}" \
               -d parse_mode="HTML" \
-              -d text="❌ <b>FalixNodes 重启</b>%0A%0A原因: 五轮均失败%0A仓库: ${{ github.repository }}%0A查看: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+              -d text="❌ <b>FalixNodes 重启</b>%0A%0A原因: 十轮均失败%0A仓库: ${{ github.repository }}%0A查看: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
               --max-time 10 || true
           fi
           exit 1
@@ -72,6 +107,7 @@ jobs:
 #          path: output/falix/*.png
 #          retention-days: 7
 #          if-no-files-found: ignore
+
 
       - name: 清理运行记录
         if: always()
