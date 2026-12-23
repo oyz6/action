@@ -11,6 +11,7 @@ jobs:
   restart:
     name: 执行脚本
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     permissions:
       contents: read
       actions: write
@@ -80,9 +81,9 @@ jobs:
                 SUB_URL="http://127.0.0.1:8765/sub_filtered.yaml"
               fi
             fi
-            if VPNGATE_SUB_URL="$SUB_URL" python3 scripts/setup_vpngate.py 2>&1 | tee /tmp/setup_out.txt; then
+            if VPNGATE_SUB_URL="$SUB_URL" timeout 600 python3 scripts/setup_vpngate.py 2>&1 | tee /tmp/setup_out.txt; then
               grep -oE '尝试节点 [0-9]+/[0-9]+: [^ ]+' /tmp/setup_out.txt | awk '{print $NF}' >> /tmp/tried_nodes.txt || true
-              if python -u scripts/Falix/main.py; then
+              if timeout 1500 python -u scripts/Falix/main.py; then
                 exit 0
               fi
             else
@@ -117,4 +118,4 @@ jobs:
           repository: ${{ github.repository }}
           delete_workflow_pattern: ${{ github.workflow }}
           retain_days: 0
-          keep_minimum_runs: 2
+          keep_minimum_runs: 10
