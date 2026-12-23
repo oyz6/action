@@ -13,8 +13,16 @@ on:
         required: false
         default: true
         type: boolean
+      egress:
+        description: '出口方式'
+        required: false
+        default: warp
+        type: choice
+        options:
+          - warp
+          - vpngate
   schedule:
-   - cron: '0 3 */10 * *'
+    - cron: '0 3 */10 * *'
 
 permissions:
   contents: read
@@ -72,22 +80,40 @@ jobs:
         if: steps.check.outputs.enabled == 'true'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb openvpn
-          pip install "seleniumbase==4.60.1" "pyvirtualdisplay>=3.0" "requests>=2.31.0" "pyyaml>=6.0"
+          pip install "camoufox[geoip]>=0.5.10" "requests>=2.31.0" "pyyaml>=6.0"
+          python -m playwright install-deps firefox
+          python -m camoufox fetch
 
-      - name: 执行保活（订阅换 IP + 账号 IP 隔离）
+      - name: 启用 WARP 网络
+        if: steps.check.outputs.enabled == 'true' && (github.event_name == 'schedule' || inputs.egress == 'warp')
+        uses: fscarmen/warp-on-actions@v1.3
+        with:
+          stack: dual
+          mode: client
+
+      - name: WARP 后修复 DNS
+        if: steps.check.outputs.enabled == 'true' && (github.event_name == 'schedule' || inputs.egress == 'warp')
+        run: |
+          printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' | sudo tee /etc/resolv.conf
+          getent hosts betadash.lunes.host || echo "getent 解析失败"
+          curl -s -o /dev/null -w 'login http %{http_code}\n' --max-time 15 https://betadash.lunes.host/login || echo "curl 失败"
+
+      - name: 执行保活（Camoufox + 出口选择）
         if: steps.check.outputs.enabled == 'true'
         env:
           ACCOUNT: ${{ matrix.account }}
+          EGRESS: ${{ github.event_name == 'schedule' && 'warp' || inputs.egress }}
         run: python3 scripts/Lunes/Lunes-Keep.py
 
-#      - name: 上传截图
-#        if: always() && steps.check.outputs.enabled == 'true'
-#        uses: actions/upload-artifact@v4
-#        with:
-#          name: screenshots-${{ matrix.account }}-${{ github.run_number }}
-#          path: output/screenshots/
-#          if-no-files-found: ignore
-#          retention-days: 7
+      - name: 上传截图
+        if: always() && steps.check.outputs.enabled == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ matrix.account }}-${{ github.run_number }}
+          path: output/screenshots/
+          if-no-files-found: ignore
+          retention-days: 7
 
   cleanup:
     name: 清理历史运行记录
