@@ -56,21 +56,41 @@ jobs:
 
       - name: 安装基础依赖
         if: steps.check_acc.outputs.has_acc == 'true'
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             xvfb \
             curl \
-            libglib2.0-0 \
+            fonts-noto-cjk \
+            fonts-liberation \
+            libgtk-3-0 \
             libnss3 \
-            libgconf-2-4 \
-            libfontconfig1 \
-            python3-tk \
-            python3-dev \
+            libxss1 \
+            libasound2 \
+            libxtst6 \
+            xauth \
+            libgbm1 \
+            libxkbcommon0 \
+            libatk1.0-0 \
+            libatk-bridge2.0-0 \
+            libcups2 \
+            libdrm2 \
+            libxcomposite1 \
+            libxdamage1 \
+            libxrandr2 \
+            libpango-1.0-0 \
+            libcairo2 \
             jq
           python -m pip install --upgrade pip wheel setuptools
           pip install -r scripts/Hax/requirements.txt
-          sbase install chromedriver
+          ok=0
+          for i in 1 2 3; do
+            if python -m camoufox fetch; then ok=1; break; fi
+            sleep 20
+          done
+          [ "$ok" = 1 ] || { echo "❌ camoufox fetch 失败"; exit 1; }
 
       - name: 设置出口
         if: steps.check_acc.outputs.has_acc == 'true'
