@@ -57,8 +57,9 @@ jobs:
         timeout-minutes: 10
         run: |
           M=$(echo Y2Ftb3Vmb3g= | base64 -d)
-          for i in 1 2 3; do pip install -q $M pynacl > /dev/null 2>&1 && python -m $M fetch > /dev/null 2>&1 && break; echo "安装重试 $i"; sleep 10; done
-          python -c "import $M"
+          pip install -q $M pynacl > /dev/null 2>&1
+          for i in 1 2 3 4 5; do python -m $M fetch > /dev/null 2>&1 && break; echo "下载重试 $i"; sleep 15; done
+          python -c "import $M; from $M.pkgman import installed_verstr; print(installed_verstr())"
 
       - name: 设置代理
         timeout-minutes: 5
@@ -122,8 +123,9 @@ jobs:
         timeout-minutes: 10
         run: |
           M=$(echo Y2Ftb3Vmb3g= | base64 -d)
-          for i in 1 2 3; do pip install -q $M > /dev/null 2>&1 && python -m $M fetch > /dev/null 2>&1 && break; echo "安装重试 $i"; sleep 10; done
-          python -c "import $M"
+          pip install -q $M > /dev/null 2>&1
+          for i in 1 2 3 4 5; do python -m $M fetch > /dev/null 2>&1 && break; echo "下载重试 $i"; sleep 15; done
+          python -c "import $M; from $M.pkgman import installed_verstr; print(installed_verstr())"
 
       - name: 访问恩山推广链接
         id: promo
