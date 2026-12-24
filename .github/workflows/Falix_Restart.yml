@@ -34,7 +34,7 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg openvpn xvfb
           pip install -q camoufox requests pyyaml
-          python -m camoufox fetch
+          for i in 1 2 3 4 5; do python -m camoufox fetch && break || sleep 30; done
           Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp &
           sleep 2
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
@@ -55,19 +55,24 @@ jobs:
           # 五轮连同一被拦节点）。换轮前断开 VPN 防订阅拉取超时。
           set -o pipefail
           : > /tmp/tried_nodes.txt
+          for i in $(seq 1 10); do
+            if curl -fsSL -A mihomo --max-time 30 "$VPNGATE_SUB_URL" -o /tmp/sub.yaml; then
+              echo "订阅下载成功（第 $i 次）"; break
+            fi
+            echo "[WARN] 订阅下载失败第 $i 次，30 秒后重试"; sleep 30
+          done
+          test -s /tmp/sub.yaml
           for round in $(seq 1 10); do
             echo "===== 第 $round 轮 ====="
             if [ "$round" -gt 1 ]; then
               sudo pkill -x openvpn || true
               sleep 3
             fi
-            SUB_URL="$VPNGATE_SUB_URL"
+            SUB_URL="http://127.0.0.1:8765/sub.yaml"
             if [ -s /tmp/tried_nodes.txt ]; then
               if python3 - <<'PYEOF'
           import os, urllib.request, yaml
-          req = urllib.request.Request(os.environ["VPNGATE_SUB_URL"],
-                                       headers={"User-Agent": "mihomo"})
-          data = yaml.safe_load(urllib.request.urlopen(req, timeout=30).read())
+          data = yaml.safe_load(open("/tmp/sub.yaml"))
           tried = set(open("/tmp/tried_nodes.txt").read().split())
           data["proxies"] = [p for p in data.get("proxies", [])
                              if p.get("name") not in tried]
@@ -76,11 +81,11 @@ jobs:
                          allow_unicode=True)
           PYEOF
               then
-                (cd /tmp && nohup python3 -m http.server 8765 >/dev/null 2>&1 &)
-                sleep 1
                 SUB_URL="http://127.0.0.1:8765/sub_filtered.yaml"
               fi
             fi
+            (cd /tmp && nohup python3 -m http.server 8765 >/dev/null 2>&1 &) || true
+            sleep 1
             if VPNGATE_SUB_URL="$SUB_URL" timeout 600 python3 scripts/setup_vpngate.py 2>&1 | tee /tmp/setup_out.txt; then
               grep -oE '尝试节点 [0-9]+/[0-9]+: [^ ]+' /tmp/setup_out.txt | awk '{print $NF}' >> /tmp/tried_nodes.txt || true
               if timeout 1500 python -u scripts/Falix/main.py; then
