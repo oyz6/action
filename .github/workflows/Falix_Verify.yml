@@ -1,0 +1,129 @@
+name: Falix 活跃度确认
+
+# mod 检测到 "Are you still there?" 检查后带 verify_url 触发本工作流：
+# 连 VPNGate 家宽出口（与 Falix_Restart.yml 同一套），Camoufox 打开
+# 确认链接过 Turnstile 点 "I'm here"。家宽节点不行就换节点重试。
+on:
+  workflow_dispatch:
+    inputs:
+      verify_url:
+        description: 'Falix 确认链接 https://client.falixnodes.net/verify?t=XXXXXXXX'
+        required: true
+  repository_dispatch:
+    types: [falix-verify]
+
+concurrency:
+  group: falix-verify
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    name: 家宽确认链接
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: write
+
+    steps:
+      - name: 检出代码仓库
+        uses: actions/checkout@v4
+
+      - name: 配置 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 安装依赖
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y ffmpeg openvpn xvfb
+          pip install -q camoufox requests pyyaml
+          for i in 1 2 3 4 5; do python -m camoufox fetch && break || sleep 30; done
+          Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp &
+          sleep 2
+          echo "DISPLAY=:99" >> "$GITHUB_ENV"
+
+      - name: 连接家宽出口并确认链接
+        env:
+          VPNGATE_SUB_URL: ${{ secrets.VPNGATE_SUB_URL }}
+          VERIFY_URL: ${{ inputs.verify_url || github.event.client_payload.verify_url }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
+        run: |
+          # 与 Falix_Restart.yml 同一套家宽轮换：订阅先拉本地，
+          # 每轮把试过的节点剔掉再喂 setup_vpngate.py，保证真换节点。
+          # 确认窗口只有 30 分钟，最多五轮。
+          set -o pipefail
+          if [ -z "$VERIFY_URL" ]; then
+            echo "没有拿到 verify_url"; exit 1
+          fi
+          echo "::add-mask::$VERIFY_URL"
+          : > /tmp/tried_nodes.txt
+          for i in $(seq 1 10); do
+            if curl -fsSL -A mihomo --max-time 30 "$VPNGATE_SUB_URL" -o /tmp/sub.yaml; then
+              echo "订阅下载成功（第 $i 次）"; break
+            fi
+            echo "[WARN] 订阅下载失败第 $i 次，30 秒后重试"; sleep 30
+          done
+          test -s /tmp/sub.yaml
+          for round in $(seq 1 5); do
+            echo "===== 第 $round 轮 ====="
+            if [ "$round" -gt 1 ]; then
+              sudo pkill -x openvpn || true
+              sleep 3
+            fi
+            SUB_URL="http://127.0.0.1:8765/sub.yaml"
+            if [ -s /tmp/tried_nodes.txt ]; then
+              if python3 - <<'PYEOF'
+          import yaml
+          data = yaml.safe_load(open("/tmp/sub.yaml"))
+          tried = set(open("/tmp/tried_nodes.txt").read().split())
+          data["proxies"] = [p for p in data.get("proxies", [])
+                             if p.get("name") not in tried]
+          print(f"剔除已试节点后剩 {len(data['proxies'])} 个")
+          yaml.safe_dump(data, open("/tmp/sub_filtered.yaml", "w"),
+                         allow_unicode=True)
+          PYEOF
+              then
+                SUB_URL="http://127.0.0.1:8765/sub_filtered.yaml"
+              fi
+            fi
+            (cd /tmp && nohup python3 -m http.server 8765 >/dev/null 2>&1 &) || true
+            sleep 1
+            if VPNGATE_SUB_URL="$SUB_URL" timeout 600 python3 scripts/setup_vpngate.py 2>&1 | tee /tmp/setup_out.txt; then
+              grep -oE '尝试节点 [0-9]+/[0-9]+: [^ ]+' /tmp/setup_out.txt | awk '{print $NF}' >> /tmp/tried_nodes.txt || true
+              set +e
+              timeout 300 python3 -u scripts/Falix/falix_verify.py "$VERIFY_URL"
+              RC=$?
+              set -e
+              if [ "$RC" -eq 0 ]; then
+                exit 0
+              fi
+              if [ "$RC" -eq 2 ]; then
+                echo "链接已过期或无效，不再重试"
+                exit 2
+              fi
+            else
+              grep -oE '尝试节点 [0-9]+/[0-9]+: [^ ]+' /tmp/setup_out.txt | awk '{print $NF}' >> /tmp/tried_nodes.txt || true
+            fi
+            echo "[WARN] 第 $round 轮失败"
+          done
+          if [ -n "$TG_BOT_TOKEN" ] && [ -n "$TG_CHAT_ID" ]; then
+            curl -s -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
+              -d chat_id="${TG_CHAT_ID}" \
+              -d parse_mode="HTML" \
+              -d text="❌ <b>Falix 活跃度确认</b>%0A%0A原因: 五轮家宽均失败%0A仓库: ${{ github.repository }}%0A查看: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+              --max-time 10 || true
+          fi
+          exit 1
+
+      - name: 清理运行记录
+        if: always()
+        uses: Mattraks/delete-workflow-runs@v2
+        with:
+          token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          delete_workflow_pattern: ${{ github.workflow }}
+          retain_days: 0
+          keep_minimum_runs: 10
