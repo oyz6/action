@@ -58,7 +58,7 @@ jobs:
         run: |
           M=$(echo Y2Ftb3Vmb3g= | base64 -d)
           pip install -q $M pynacl > /dev/null 2>&1
-          for i in 1 2 3 4 5; do python -m $M fetch > /dev/null 2>&1 && break; echo "下载重试 $i"; sleep 15; done
+          for i in 1 2 3 4 5 6 7 8; do python -m $M fetch > /tmp/fetch.log 2>&1 && break; echo "下载重试 $i"; sleep 20; done; tail -3 /tmp/fetch.log
           python -c "import $M; from $M.pkgman import installed_verstr; print(installed_verstr())"
 
       - name: 设置代理
@@ -124,7 +124,7 @@ jobs:
         run: |
           M=$(echo Y2Ftb3Vmb3g= | base64 -d)
           pip install -q $M > /dev/null 2>&1
-          for i in 1 2 3 4 5; do python -m $M fetch > /dev/null 2>&1 && break; echo "下载重试 $i"; sleep 15; done
+          for i in 1 2 3 4 5 6 7 8; do python -m $M fetch > /tmp/fetch.log 2>&1 && break; echo "下载重试 $i"; sleep 20; done; tail -3 /tmp/fetch.log
           python -c "import $M; from $M.pkgman import installed_verstr; print(installed_verstr())"
 
       - name: 访问恩山推广链接
