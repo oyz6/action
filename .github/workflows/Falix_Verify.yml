@@ -1,13 +1,10 @@
 name: Falix 活跃度确认
 
-# mod 检测到 "Are you still there?" 检查后带 verify_url 触发本工作流：
-# 连 VPNGate 家宽出口（与 Falix_Restart.yml 同一套），Camoufox 打开
-# 确认链接过 Turnstile 点 "I'm here"。家宽节点不行就换节点重试。
 on:
   workflow_dispatch:
     inputs:
       verify_url:
-        description: 'Falix 确认链接 https://client.falixnodes.net/verify?t=XXXXXXXX'
+        description: 'Falix 确认链接'
         required: true
   repository_dispatch:
     types: [falix-verify]
