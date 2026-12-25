@@ -26,8 +26,12 @@ jobs:
       actions: write
 
     steps:
-      - name: 检出代码仓库
+      - name: 拉取私有仓库
         uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/scripts
+          token: ${{ secrets.REPO_TOKEN }}
+          path: .
 
       - name: 配置 Python
         uses: actions/setup-python@v5
