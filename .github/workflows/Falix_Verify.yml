@@ -52,9 +52,6 @@ jobs:
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: |
-          # 与 Falix_Restart.yml 同一套家宽轮换：订阅先拉本地，
-          # 每轮把试过的节点剔掉再喂 setup_vpngate.py，保证真换节点。
-          # 确认窗口只有 30 分钟，最多五轮。
           set -o pipefail
           if [ -z "$VERIFY_URL" ]; then
             echo "没有拿到 verify_url"; exit 1
