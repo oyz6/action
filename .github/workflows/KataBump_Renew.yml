@@ -41,7 +41,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           pip install --upgrade pip
-          pip install -q camoufox
+          pip install -q 'camoufox[geoip]'
           ok=0
           for i in 1 2 3; do
             if python -m camoufox fetch; then ok=1; break; fi
