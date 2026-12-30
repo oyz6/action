@@ -17,7 +17,7 @@ jobs:
   verify:
     name: 家宽确认链接
     runs-on: ubuntu-latest
-    timeout-minutes: 28
+    timeout-minutes: 25
     permissions:
       contents: read
       actions: write
@@ -39,41 +39,13 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg openvpn xvfb
-          pip install -q camoufox requests pyyaml
+          pip install -q 'camoufox==0.5.11' 'camoucat[geoip]==0.5.12' requests pyyaml
           for i in 1 2 3 4 5; do python -m camoufox fetch && break || sleep 30; done
           Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp &
           sleep 2
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
 
-      - name: https 代理池确认（优先）
-        env:
-          VERIFY_URL: ${{ inputs.verify_url || github.event.client_payload.verify_url }}
-          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN_8 }}
-          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
-          PROXY_POOL_URL: https://raw.githubusercontent.com/oyz6/action/main/scripts/alive.txt
-          PROXY_ONLY: '1'
-        run: |
-          if [ -z "$VERIFY_URL" ]; then
-            echo "没有拿到 verify_url"; exit 1
-          fi
-          echo "::add-mask::$VERIFY_URL"
-          set +e
-          timeout 1000 python3 -u scripts/Falix/falix_verify.py "$VERIFY_URL"
-          RC=$?
-          set -e
-          if [ "$RC" -eq 0 ]; then
-            echo "https 代理池确认成功"
-            exit 0
-          fi
-          if [ "$RC" -eq 2 ]; then
-            echo "链接已过期或无效，不再重试"
-            exit 2
-          fi
-          echo "[WARN] https 代理池未确认，回退 VPNGate 家宽"
-          echo "PROXY_FAILED=1" >> "$GITHUB_ENV"
-
-      - name: VPNGate 家宽确认（兜底）
-        if: env.PROXY_FAILED == '1'
+      - name: 连接家宽出口并确认链接
         env:
           VPNGATE_SUB_URL: ${{ secrets.VPNGATE_SUB_URL }}
           VERIFY_URL: ${{ inputs.verify_url || github.event.client_payload.verify_url }}
@@ -81,6 +53,9 @@ jobs:
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: |
           set -o pipefail
+          if [ -z "$VERIFY_URL" ]; then
+            echo "没有拿到 verify_url"; exit 1
+          fi
           echo "::add-mask::$VERIFY_URL"
           : > /tmp/tried_nodes.txt
           for i in $(seq 1 10); do
@@ -90,7 +65,7 @@ jobs:
             echo "[WARN] 订阅下载失败第 $i 次，30 秒后重试"; sleep 30
           done
           test -s /tmp/sub.yaml
-          for round in $(seq 1 3); do
+          for round in $(seq 1 5); do
             echo "===== 第 $round 轮 ====="
             if [ "$round" -gt 1 ]; then
               sudo pkill -x openvpn || true
@@ -117,7 +92,7 @@ jobs:
             if VPNGATE_SUB_URL="$SUB_URL" timeout 600 python3 scripts/setup_vpngate.py 2>&1 | tee /tmp/setup_out.txt; then
               grep -oE '尝试节点 [0-9]+/[0-9]+: [^ ]+' /tmp/setup_out.txt | awk '{print $NF}' >> /tmp/tried_nodes.txt || true
               set +e
-              PROXY_POOL_URL= timeout 200 python3 -u scripts/Falix/falix_verify.py "$VERIFY_URL"
+              timeout 300 python3 -u scripts/Falix/falix_verify.py "$VERIFY_URL"
               RC=$?
               set -e
               if [ "$RC" -eq 0 ]; then

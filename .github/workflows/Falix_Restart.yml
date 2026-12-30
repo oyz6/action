@@ -33,7 +33,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y ffmpeg openvpn xvfb
-          pip install -q camoufox requests pyyaml
+          pip install -q 'camoufox==0.5.11' 'camoucat[geoip]==0.5.12' requests pyyaml
           for i in 1 2 3 4 5; do python -m camoufox fetch && break || sleep 30; done
           Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp &
           sleep 2
