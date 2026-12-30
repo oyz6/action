@@ -41,7 +41,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
           pip install --upgrade pip
-          pip install -q 'camoucat[geoip]==0.5.12'  # 锁 12-26 成功版，新版 Turnstile 不过
+          pip install -q 'camoufox==0.5.11' 'camoucat[geoip]==0.5.12'  # 锁 12-26 成功版，新版 Turnstile 不过
           ok=0
           for i in 1 2 3; do
             if python -m camoufox fetch; then ok=1; break; fi
