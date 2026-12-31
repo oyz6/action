@@ -74,13 +74,6 @@ jobs:
           done
           [ "$ok" = 1 ] || { echo "❌ camoufox fetch 失败"; exit 1; }
 
-      - name: 启用 WARP 网络
-        if: steps.check.outputs.has == 'true'
-        uses: fscarmen/warp-on-actions@v1.3
-        with:
-          stack: dual
-          mode: client
-
       - name: 执行重启脚本
         if: steps.check.outputs.has == 'true'
         env:
