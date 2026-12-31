@@ -16,11 +16,12 @@ on:
       egress:
         description: '出口方式'
         required: false
-        default: warp
+        default: urnetwork
         type: choice
         options:
-          - warp
+          - urnetwork
           - vpngate
+          - warp
   schedule:
     - cron: '0 3 */10 * *'
 
@@ -36,7 +37,7 @@ jobs:
   keepalive:
     name: 账号 ${{ matrix.account }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -80,19 +81,24 @@ jobs:
         if: steps.check.outputs.enabled == 'true'
         run: |
           sudo apt-get update -qq && sudo apt-get install -y -qq xvfb openvpn
-          pip install "camoufox[geoip]>=0.5.10" "requests>=2.31.0" "pyyaml>=6.0"
+          pip install 'camoufox==0.5.11' 'camoucat[geoip]==0.5.12' "requests>=2.31.0" "pyyaml>=6.0"
           python -m playwright install-deps firefox
-          python -m camoufox fetch
+          ok=0
+          for i in 1 2 3; do
+            if python -m camoufox fetch; then ok=1; break; fi
+            sleep 20
+          done
+          [ "$ok" = 1 ] || { echo "camoufox fetch 失败"; exit 1; }
 
       - name: 启用 WARP 网络
-        if: steps.check.outputs.enabled == 'true' && (github.event_name == 'schedule' || inputs.egress == 'warp')
+        if: steps.check.outputs.enabled == 'true' && github.event_name != 'schedule' && inputs.egress == 'warp'
         uses: fscarmen/warp-on-actions@v1.3
         with:
           stack: dual
           mode: client
 
       - name: WARP 后修复 DNS
-        if: steps.check.outputs.enabled == 'true' && (github.event_name == 'schedule' || inputs.egress == 'warp')
+        if: steps.check.outputs.enabled == 'true' && github.event_name != 'schedule' && inputs.egress == 'warp'
         run: |
           printf 'nameserver 1.1.1.1\nnameserver 8.8.8.8\n' | sudo tee /etc/resolv.conf
           getent hosts betadash.lunes.host || echo "getent 解析失败"
@@ -102,7 +108,7 @@ jobs:
         if: steps.check.outputs.enabled == 'true'
         env:
           ACCOUNT: ${{ matrix.account }}
-          EGRESS: ${{ github.event_name == 'schedule' && 'warp' || inputs.egress }}
+          EGRESS: ${{ github.event_name == 'schedule' && 'urnetwork' || inputs.egress }}
         run: python3 scripts/Lunes/Lunes-Keep.py
 
       - name: 上传截图
