@@ -45,11 +45,11 @@ jobs:
           sleep 2
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
 
-      - name: URnetwork 家宽出口确认链接
+      - name: 家宽出口确认链接
         env:
           URN_ACCOUNTS: ${{ secrets.URN_ACCOUNTS }}
           VERIFY_URL: ${{ inputs.verify_url || github.event.client_payload.verify_url }}
-          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN_8 }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: |
           if [ -z "$VERIFY_URL" ]; then
