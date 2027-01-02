@@ -25,7 +25,10 @@ env:
 jobs:
   renew-f3:
     name: Hax F3 续期
-    runs-on: ubuntu-22.04
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 60
 
     steps:
@@ -60,30 +63,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            xvfb \
-            curl \
-            fonts-noto-cjk \
-            fonts-liberation \
-            libgtk-3-0 \
-            libnss3 \
-            libxss1 \
-            libasound2 \
-            libxtst6 \
-            xauth \
-            libgbm1 \
-            libxkbcommon0 \
-            libatk1.0-0 \
-            libatk-bridge2.0-0 \
-            libcups2 \
-            libdrm2 \
-            libxcomposite1 \
-            libxdamage1 \
-            libxrandr2 \
-            libpango-1.0-0 \
-            libcairo2 \
-            jq
           python -m pip install --upgrade pip wheel setuptools
           pip install -r scripts/Hax/requirements.txt
           ok=0
@@ -147,7 +126,7 @@ jobs:
           PROXY_SERVER: ${{ env.PROXY_SERVER }}
         run: |
           set -o pipefail
-          xvfb-run -a --server-args="-screen 0 1280x720x24" python -u scripts/Hax/hax_renw.py 2>&1 | tee output.log
+          python -u scripts/Hax/hax_renw.py 2>&1 | tee output.log
 
       - name: 备份第一次截图并等待
         if: steps.check_acc.outputs.has_acc == 'true' && steps.attempt1.outcome == 'failure'
@@ -187,7 +166,7 @@ jobs:
           PROXY_SERVER: ${{ env.PROXY_SERVER }}
         run: |
           set -o pipefail
-          xvfb-run -a --server-args="-screen 0 1280x720x24" python -u scripts/Hax/hax_renw.py 2>&1 | tee output.log
+          python -u scripts/Hax/hax_renw.py 2>&1 | tee output.log
 
 #      - name: 上传截图 (成功或失败均保留)
 #        if: always() && steps.check_acc.outputs.has_acc == 'true'
