@@ -8,6 +8,8 @@ permissions:
   actions: write
 
 env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: 'utf-8'
   VPNGATE_SUB_URL:    ${{ secrets.VPNGATE_SUB_URL }}
   NODE_LINK:          ${{ secrets.H3_NODE_LINK || secrets.NODE_LINK }}
   TELEGRAM_PHONE:     ${{ secrets.F3_TELEGRAM_PHONE }}
