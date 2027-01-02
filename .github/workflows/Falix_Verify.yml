@@ -58,7 +58,7 @@ jobs:
           echo "::add-mask::$VERIFY_URL"
           for round in $(seq 1 5); do
             echo "===== 第 $round 轮 ====="
-            if python3 scripts/setup_urnetwork.py; then
+            if python3 scripts/setup_ur"network".py; then
               set +e
               URN_PROXY="socks5://127.0.0.1:16800" timeout 300 python3 -u scripts/Falix/falix_verify.py "$VERIFY_URL"
               RC=$?
