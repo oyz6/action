@@ -1,6 +1,6 @@
 name: Hostrix 自动续期
 
-# Cronhub (ct8) 每小时 dispatch; 冷却中只查状态快速退出, 可领才走 cuty 链。
+# Cronhub (ct8) dispatch, 脚本回写下次运行时间 (冷却结束+5m); 可领才走 cuty 链。
 on:
   workflow_dispatch:
     inputs:
@@ -48,7 +48,37 @@ jobs:
           HEADED: '1'
         run: |
           google-chrome --version || true
-          xvfb-run -a -s "-screen 0 1280x800x24" node scripts/Hostrix/hostrix_auto.mjs
+          set -o pipefail
+          xvfb-run -a -s "-screen 0 1280x800x24" node scripts/Hostrix/hostrix_auto.mjs 2>&1 | tee output.log
+
+      - name: 回写 Cronhub 下次运行时间
+        if: always()
+        env:
+          CRONJOB_REPORT: ${{ secrets.CRONJOB_REPORT }}
+        run: |
+          if [ ! -f output.log ]; then
+            echo "::warning title=回写 Cronhub 失败::未找到 output.log，下次运行将按兜底间隔触发"
+            exit 0
+          fi
+          NEXT_RUN_UTC=$(grep -oP 'NEXT_RUN_UTC=\K.*' output.log | tail -1)
+          if [ -z "$NEXT_RUN_UTC" ]; then
+            echo "::warning title=回写 Cronhub 失败::脚本未打印 NEXT_RUN_UTC，下次运行将按兜底间隔触发"
+            exit 0
+          fi
+          WF_FILE=$(basename "$(echo "${{ github.workflow_ref }}" | cut -d@ -f1)")
+          echo "回写下次运行时间 (UTC): $NEXT_RUN_UTC (workflow: $WF_FILE)"
+          if ! RESP=$(curl -sS -X POST "$CRONJOB_REPORT" \
+            -H "Content-Type: application/json" \
+            -d "{\"repo\":\"${{ github.repository }}\",\"workflow\":\"$WF_FILE\",\"next_run_utc\":\"$NEXT_RUN_UTC\"}" \
+            --max-time 15); then
+            echo "::warning title=回写 Cronhub 失败::请求发不出去（网络/超时），下次运行将按兜底间隔触发"
+            exit 0
+          fi
+          echo "$RESP"
+          case "$RESP" in
+            *'"ok":true'*) ;;
+            *) echo "::warning title=回写 Cronhub 失败::服务端未确认成功：$RESP（下次运行将按兜底间隔触发）" ;;
+          esac
 
       - name: 清理运行记录
         if: always()
