@@ -44,6 +44,8 @@ jobs:
           VPNGATE_SUB_URL: ${{ secrets.VPNGATE_SUB_URL }}
           VPNGATE_OFFSET: ${{ inputs.vpngate_offset }}
           HOSTRIX_REWARD_HOURS: '24,32'
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
+          TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           CHROME_PATH: /usr/bin/google-chrome
           HEADED: '1'
         run: |
