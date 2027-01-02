@@ -1,0 +1,61 @@
+name: Hostrix 自动续期
+
+# Cronhub (ct8) 每小时 dispatch; 冷却中只查状态快速退出, 可领才走 cuty 链。
+on:
+  workflow_dispatch:
+    inputs:
+      vpngate_offset:
+        description: 'VPNGate 节点偏移 (换出口节点用)'
+        type: string
+        default: '0'
+
+concurrency:
+  group: hostrix-renew
+  cancel-in-progress: false
+
+jobs:
+  renew:
+    name: Hostrix 续期
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+      actions: write
+
+    steps:
+      - name: 拉取私有仓库
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/scripts
+          token: ${{ secrets.REPO_TOKEN }}
+          path: .
+
+      - name: 配置 Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 安装依赖
+        run: npm install puppeteer-core --no-save
+
+      - name: Hostrix 自动续期
+        env:
+          HOSTRIX_ACCOUNT: ${{ secrets.HOSTRIX_ACCOUNT }}
+          VPNGATE_SUB_URL: ${{ secrets.VPNGATE_SUB_URL }}
+          VPNGATE_OFFSET: ${{ inputs.vpngate_offset }}
+          HOSTRIX_REWARD_HOURS: '24,32'
+          CHROME_PATH: /usr/bin/google-chrome
+          HEADED: '1'
+        run: |
+          google-chrome --version || true
+          xvfb-run -a -s "-screen 0 1280x800x24" node scripts/Hostrix/hostrix_auto.mjs
+
+      - name: 清理运行记录
+        if: always()
+        uses: Mattraks/delete-workflow-runs@v2
+        with:
+          token: ${{ secrets.REPO_TOKEN }}
+          repository: ${{ github.repository }}
+          delete_workflow_pattern: ${{ github.workflow }}
+          retain_days: 1
+          keep_minimum_runs: 1
