@@ -30,6 +30,13 @@ jobs:
           token: ${{ secrets.REPO_TOKEN }}
           path: .
 
+      - name: 恢复通知去重状态
+        uses: actions/cache/restore@v4
+        with:
+          path: /tmp/hostrix-notify-state.json
+          key: hostrix-notify-${{ github.run_id }}
+          restore-keys: hostrix-notify-
+
       - name: 配置 Node
         uses: actions/setup-node@v4
         with:
@@ -52,6 +59,13 @@ jobs:
           google-chrome --version || true
           set -o pipefail
           xvfb-run -a -s "-screen 0 1280x800x24" node scripts/Hostrix/hostrix_auto.mjs 2>&1 | tee output.log
+
+      - name: 保存通知去重状态
+        if: always()
+        uses: actions/cache/save@v4
+        with:
+          path: /tmp/hostrix-notify-state.json
+          key: hostrix-notify-${{ github.run_id }}
 
       - name: 回写 Cronhub 下次运行时间
         if: always()
