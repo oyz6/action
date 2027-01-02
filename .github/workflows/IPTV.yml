@@ -10,7 +10,7 @@ jobs:
   scrape:
     name: 执行爬虫
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45  # 3 轮 setup 筛家宽+爬虫，30 不够
     permissions:
       contents: write
       actions: write
@@ -60,24 +60,9 @@ jobs:
           done
           [ "$ok" = 1 ] || { echo "❌ camoufox fetch 失败"; exit 1; }
 
-      - name: 启用 WARP 网络
-        uses: fscarmen/warp-on-actions@v1.3
-        with:
-          stack: dual
-          mode: client
-
-      - name: 修复 DNS
-        run: |
-          sudo systemctl stop systemd-resolved 2>/dev/null || true
-          sudo systemctl disable systemd-resolved 2>/dev/null || true
-          sudo rm -f /etc/resolv.conf
-          echo -e "nameserver 1.1.1.1\nnameserver 8.8.8.8\nnameserver 1.0.0.1" | sudo tee /etc/resolv.conf
-          sleep 2
-          curl -s --max-time 10 https://api.ipify.org && echo
-          curl -s --max-time 10 https://www.cloudflare.com/cdn-cgi/trace | grep -E 'ip=|warp=|loc=' || true
-
-      - name: 运行爬虫
+      - name: 运行爬虫（URnetwork 家宽出口，最多 3 轮换号换 IP）
         env:
+          URN_ACCOUNTS: ${{ secrets.URN_ACCOUNTS }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
           ENABLE_WEBVIEW: "true"
@@ -87,7 +72,28 @@ jobs:
           export DISPLAY=:99
           Xvfb :99 -screen 0 1920x1080x24 > /dev/null 2>&1 &
           sleep 2
-          python -u scripts/TaoIPTV/main.py
+          ok=0
+          for round in 1 2 3; do
+            echo "===== 第 $round/3 轮：setup_urnetwork 筛家宽出口 ====="
+            # 前两轮不给 setup/爬虫失败 TG，防刷屏；最后一轮才发
+            if [ "$round" = "3" ]; then fail_tg=1; else fail_tg=0; fi
+            if [ "$round" = "3" ]; then
+              setup_cmd=(python3 scripts/setup_urnetwork.py)
+            else
+              setup_cmd=(env -u TG_BOT_TOKEN -u TG_CHAT_ID python3 scripts/setup_urnetwork.py)
+            fi
+            if "${setup_cmd[@]}"; then
+              set -a; . ./proxy.env; set +a
+              echo "===== 第 $round/3 轮：运行爬虫 ====="
+              if TAO_FAIL_TG=$fail_tg python -u scripts/TaoIPTV/main.py; then
+                ok=1; echo "✅ 第 $round 轮成功"; break
+              fi
+              echo "❌ 第 $round 轮爬虫失败，换号换 IP 重试"
+            else
+              echo "❌ 第 $round 轮 setup_urnetwork 失败，换号重试"
+            fi
+          done
+          [ "$ok" = "1" ] || { echo "❌ 3 轮全败"; exit 1; }
 
       # - name: 上传调试截图
       #   uses: actions/upload-artifact@v4
