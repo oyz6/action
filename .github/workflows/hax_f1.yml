@@ -8,7 +8,10 @@ permissions:
   actions: write
 
 env:
+  PYTHONUTF8: '1'
+  PYTHONIOENCODING: 'utf-8'
   VPNGATE_SUB_URL:    ${{ secrets.VPNGATE_SUB_URL }}
+  NODE_LINK:          ${{ secrets.H1_NODE_LINK || secrets.NODE_LINK }}
   TELEGRAM_PHONE:     ${{ secrets.F1_TELEGRAM_PHONE }}
   TG_STRING_SESSION:  ${{ secrets.F1_TG_STRING_SESSION }}
   TG_BOT_TOKEN:       ${{ secrets.TG_BOT_TOKEN }}
@@ -24,7 +27,10 @@ env:
 jobs:
   renew-f1:
     name: Hax F1 续期
-    runs-on: ubuntu-22.04
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 60
 
     steps:
@@ -59,30 +65,6 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            xvfb \
-            curl \
-            fonts-noto-cjk \
-            fonts-liberation \
-            libgtk-3-0 \
-            libnss3 \
-            libxss1 \
-            libasound2 \
-            libxtst6 \
-            xauth \
-            libgbm1 \
-            libxkbcommon0 \
-            libatk1.0-0 \
-            libatk-bridge2.0-0 \
-            libcups2 \
-            libdrm2 \
-            libxcomposite1 \
-            libxdamage1 \
-            libxrandr2 \
-            libpango-1.0-0 \
-            libcairo2 \
-            jq
           python -m pip install --upgrade pip wheel setuptools
           pip install -r scripts/Hax/requirements.txt
           ok=0
@@ -95,20 +77,34 @@ jobs:
       - name: 设置出口
         if: steps.check_acc.outputs.has_acc == 'true'
         env:
-          VPNGATE_SUB_URL: ${{ env.VPNGATE_SUB_URL }}
+          NODE_LINK: ${{ env.NODE_LINK }}
           TG_BOT_TOKEN: ${{ env.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ env.TG_CHAT_ID }}
         run: |
-          sudo apt-get update -qq && sudo apt-get install -y -qq openvpn
-          if ! python3 scripts/setup_vpngate.py; then
-            echo "❌ 家宽出口连接失败，发送通知..."
+          chmod +x scripts/setup_proxy.sh
+          if ! bash scripts/setup_proxy.sh; then
+            echo "❌ 代理设置失败，发送通知..."
             curl -s -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
               -d chat_id="${TG_CHAT_ID}" \
               -d parse_mode="HTML" \
-              -d text="❌ <b>F1 Hax 续期失败</b>%0A%0A原因: 家宽出口连接失败%0A仓库: ${{ github.repository }}%0A查看: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+              -d text="❌ <b>F1 Hax 续期失败</b>%0A%0A原因: 代理不可用%0A仓库: ${{ github.repository }}%0A查看: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
               --max-time 10 || true
             exit 1
           fi
+          if [ -f proxy.env ]; then
+            cat proxy.env >> $GITHUB_ENV
+          fi
+          # 不要直连：代理没连上（IS_PROXY 非 true）直接失败，不裸奔跑续期
+          if ! grep -q '^IS_PROXY=true' "$GITHUB_ENV"; then
+            echo "❌ 代理未连上，禁止直连，发送通知..."
+            curl -s -X POST "https://api.telegram.org/bot${TG_BOT_TOKEN}/sendMessage" \
+              -d chat_id="${TG_CHAT_ID}" \
+              -d parse_mode="HTML" \
+              -d text="❌ <b>F1 Hax 续期失败</b>%0A%0A原因: 代理未连上，禁止直连%0A仓库: ${{ github.repository }}%0A查看: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+              --max-time 10 || true
+            exit 1
+          fi
+          echo "✅ 代理出口已确认，不直连"
 
       - name: 执行续期（第 1 次）
         id: attempt1
@@ -132,7 +128,7 @@ jobs:
           PROXY_SERVER: ${{ env.PROXY_SERVER }}
         run: |
           set -o pipefail
-          xvfb-run -a --server-args="-screen 0 1280x720x24" python -u scripts/Hax/hax_renw.py 2>&1 | tee output.log
+          python -u scripts/Hax/hax_renw.py 2>&1 | tee output.log
 
       - name: 备份第一次截图并等待
         if: steps.check_acc.outputs.has_acc == 'true' && steps.attempt1.outcome == 'failure'
@@ -149,10 +145,8 @@ jobs:
       - name: 换节点
         if: steps.check_acc.outputs.has_acc == 'true' && steps.attempt1.outcome == 'failure'
         continue-on-error: true
-        env:
-          VPNGATE_SUB_URL: ${{ env.VPNGATE_SUB_URL }}
         run: |
-          python3 scripts/setup_vpngate.py || echo "⚠️ 换节点失败，沿用当前出口重试"
+          echo "旧版 setup_proxy 出口无节点轮换，沿用当前出口重试"
 
       - name: 执行续期（第 2 次）
         if: steps.check_acc.outputs.has_acc == 'true' && steps.attempt1.outcome == 'failure'
@@ -174,7 +168,7 @@ jobs:
           PROXY_SERVER: ${{ env.PROXY_SERVER }}
         run: |
           set -o pipefail
-          xvfb-run -a --server-args="-screen 0 1280x720x24" python -u scripts/Hax/hax_renw.py 2>&1 | tee output.log
+          python -u scripts/Hax/hax_renw.py 2>&1 | tee output.log
 
 #      - name: 上传截图 (成功或失败均保留)
 #        if: always() && steps.check_acc.outputs.has_acc == 'true'
