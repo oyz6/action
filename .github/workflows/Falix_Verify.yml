@@ -38,74 +38,37 @@ jobs:
       - name: 安装依赖
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -y ffmpeg openvpn xvfb
+          sudo apt-get install -y ffmpeg xvfb
           pip install -q 'camoufox==0.5.11' 'camoucat[geoip]==0.5.12' requests pyyaml
           for i in 1 2 3 4 5; do python -m camoufox fetch && break || sleep 30; done
           Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp &
           sleep 2
           echo "DISPLAY=:99" >> "$GITHUB_ENV"
 
-      - name: 连接家宽出口并确认链接
+      - name: URnetwork 家宽出口确认链接
         env:
-          VPNGATE_SUB_URL: ${{ secrets.VPNGATE_SUB_URL }}
+          URN_ACCOUNTS: ${{ secrets.URN_ACCOUNTS }}
           VERIFY_URL: ${{ inputs.verify_url || github.event.client_payload.verify_url }}
-          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN_8 }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN }}
           TG_CHAT_ID: ${{ secrets.TG_CHAT_ID }}
         run: |
-          set -o pipefail
           if [ -z "$VERIFY_URL" ]; then
             echo "没有拿到 verify_url"; exit 1
           fi
           echo "::add-mask::$VERIFY_URL"
-          : > /tmp/tried_nodes.txt
-          for i in $(seq 1 10); do
-            if curl -fsSL -A mihomo --max-time 30 "$VPNGATE_SUB_URL" -o /tmp/sub.yaml; then
-              echo "订阅下载成功（第 $i 次）"; break
-            fi
-            echo "[WARN] 订阅下载失败第 $i 次，30 秒后重试"; sleep 30
-          done
-          test -s /tmp/sub.yaml
           for round in $(seq 1 5); do
             echo "===== 第 $round 轮 ====="
-            if [ "$round" -gt 1 ]; then
-              sudo pkill -x openvpn || true
-              sleep 3
-            fi
-            SUB_URL="http://127.0.0.1:8765/sub.yaml"
-            if [ -s /tmp/tried_nodes.txt ]; then
-              if python3 - <<'PYEOF'
-          import yaml
-          data = yaml.safe_load(open("/tmp/sub.yaml"))
-          tried = set(open("/tmp/tried_nodes.txt").read().split())
-          data["proxies"] = [p for p in data.get("proxies", [])
-                             if p.get("name") not in tried]
-          print(f"剔除已试节点后剩 {len(data['proxies'])} 个")
-          yaml.safe_dump(data, open("/tmp/sub_filtered.yaml", "w"),
-                         allow_unicode=True)
-          PYEOF
-              then
-                SUB_URL="http://127.0.0.1:8765/sub_filtered.yaml"
-              fi
-            fi
-            (cd /tmp && nohup python3 -m http.server 8765 >/dev/null 2>&1 &) || true
-            sleep 1
-            if VPNGATE_SUB_URL="$SUB_URL" timeout 600 python3 scripts/setup_vpngate.py 2>&1 | tee /tmp/setup_out.txt; then
-              grep -oE '尝试节点 [0-9]+/[0-9]+: [^ ]+' /tmp/setup_out.txt | awk '{print $NF}' >> /tmp/tried_nodes.txt || true
+            if python3 scripts/setup_urnetwork.py; then
               set +e
-              timeout 300 python3 -u scripts/Falix/falix_verify.py "$VERIFY_URL"
+              URN_PROXY="socks5://127.0.0.1:16800" timeout 300 python3 -u scripts/Falix/falix_verify.py "$VERIFY_URL"
               RC=$?
               set -e
-              if [ "$RC" -eq 0 ]; then
-                exit 0
-              fi
+              if [ "$RC" -eq 0 ]; then exit 0; fi
               if [ "$RC" -eq 2 ]; then
-                echo "链接已过期或无效，不再重试"
-                exit 2
+                echo "链接已过期或无效，不再重试"; exit 2
               fi
-            else
-              grep -oE '尝试节点 [0-9]+/[0-9]+: [^ ]+' /tmp/setup_out.txt | awk '{print $NF}' >> /tmp/tried_nodes.txt || true
             fi
-            echo "[WARN] 第 $round 轮失败"
+            echo "[WARN] 第 $round 轮失败，换号换 IP"
           done
           exit 1
 
